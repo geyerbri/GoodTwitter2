@@ -1,0 +1,102 @@
+# russian language file
+
+# strings that are used on the site already.
+twitter-default:
+  composeNewTweet: Твитнуть
+  contentWarningNudity: Нагота
+  contentWarningViolence: Насилие
+  contentWarningSensitiveContent: Контент деликатного характера
+  joinDate: "Регистрация: $date$"
+  navBookmarks: Закладки
+  navCommunities: Сообщества
+  navMessages: Сообщения
+  navExplore: Поиск
+  navHome: Главная
+  navLists: Списки
+  navNotifications: Уведомления
+  navProfile: Профиль
+  statsFollowers: читателей
+  statsFollowing: Читаемые
+  statsLikes: Нравится
+  statsMoments: Моменты
+  statsTweets: Твиты
+  topics: Темы
+  translateTweet: Перевести твит
+  users: Пользователей
+
+# strings that are used on various parts within the script.
+script:
+  bornDate: "Дата рождения: $date$"
+  bornYear: "Год рождения: $year$"
+  favorite: В избранное
+  favorites: Избранное
+  followedBy0: Нет в читаемых у пользователей, которых читаете вы
+  followedBy1: В читаемых у $p1$
+  followedBy2: В читаемых у $p1$ и $p2$
+  followedBy3: В читаемых у $p1$, $p2$ и $p3$
+  followedBy4Plus: В читаемых у $p1$, $p2$ и еще $nr$ пользователей, которых вы читаете
+  translatedTweetInfo: "Язык оригинала: $lang$, переведено с помощью $source$"
+  qbBlock: Внести в черный список
+  qbBlocked: В черном списке
+  qbUnblock: Убрать из черного списка
+  updatedInfo: Обновлено до $version$!
+  updatedInfoChangelog: Список изменений
+
+# these strings are for the gt2 settings page.
+settings:
+  headers:
+    settingsHeaderTimeline: Лента
+    settingsHeaderSidebars: Боковые панели
+    settingsHeaderGlobalLook: Общее оформление
+    settingsHeaderOther: Другое
+
+  timeline:
+    forceLatest: Всегда открывать в ленте вкладку «Читаю»
+    forceLatestDesc: Если включен этот параметр, в ленте всегда будет выбираться вкладка «Читаю» вместо «Для вас», когда вы посещаете /home.
+    biggerPreviews: Большие превью изображения
+    biggerPreviewsDesc: Показывать превью высоких изображений в твитах во всю высоту.
+
+  tweets:
+    hideTranslateTweetButton: Скрыть кнопку «Перевести твит»
+    tweetIconsPullLeft: Сгруппировать кнопки взаимодействия с твитами слева
+    hidePromoteTweetButton: Скрыть кнопку «Продвигайте свой твит»
+    showMediaWithContentWarnings: Всегда показывать медиафайлы с предупреждениями о содержании
+    hideTweetAnalytics: Скрыть публичную аналитику твитов
+
+  sidebars:
+    stickySidebars: Фиксированные боковые панели
+    smallSidebars: Уменьшенные боковые панели
+    smallSidebarsDesc: Боковые панели шириной 290px вместо 350px.
+    hideTrends: Скрыть «Что нового?»
+    leftTrends: «Что нового?» слева
+    leftTrendsDesc: Отображать «Что нового?» в левой колонке.
+    show5Trends: Всегда показывать 5 тем в «Что нового?»
+
+  profile:
+    legacyProfile: Старый дизайн профиля
+    squareAvatars: Квадратные аватары
+    disableHexagonAvatars: Отключить шестиугольные аватары
+    enableQuickBlock: Включить быструю блокировку
+    enableQuickBlockDesc: Наведите и удерживайте в течение 3 секунд курсор мыши на кнопке «Читать», для блокировки профиля.
+    leftMedia: Медиа-контейнер слева
+    leftMediaDesc: Отображать медиа-контейнер на странице профиля в левой боковой панели.
+    profileMediaRedirect: Открывать сразу /media при посещении профилей пользователей
+
+  global-look:
+    hideFollowSuggestions: Скрыть «Кого читать»
+    hideFollowSuggestionsBox: Скрыть $type$ в $location$
+    fontOverride: Использовать свой шрифт
+    fontOverrideDesc: Установить свой шрифт вместо шрифта по умолчанию. Это работает только с установленными шрифтами.
+    colorOverride: Использовать свой цвет
+    colorOverrideDesc: Установить свой цвет вместо цвета по умолчанию.
+    hideMessageBox: Скрыть меню «Сообщения»
+    hideMessageBoxDesc: Скрыть новое меню «Сообщения», постоянно отображающееся в правом нижнем углу.
+    rosettaIcons: Иконки Rosetta
+    rosettaIconsDesc: Использовать иконки из шрифта Rosetta, который использовался до 2017 года.
+    favoriteLikes: Заменить Лайки на Избранное
+    birdIcon: Show normal twitter icon instead of memes from 2010 # TODO translation missing!
+
+  other:
+    updateNotifications: Уведомления об обновлениях GoodTwitter 2
+    expandTcoShortlinks: Расшифровать короткие ссылки t.co
+    mobileRedirect: Исправлять мобильные адреса

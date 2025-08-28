@@ -1,11 +1,265 @@
 # Changelog
 
+## 0.0.45
+*released 2024-05-17*
+
+#### Changes
+- add x.com as url
+
+This is only a rudamentary change to hotfix the url change that is now happening.
+I know a lot is broken in this script right now, but as usual idk when I have more time to fix it... sorry.
+
+## [0.0.44.1](https://github.com/Bl4Cc4t/GoodTwitter2/pull/536)
+*released 2023-04-06*
+
+#### Changes
+- reverted @run directive change causing various things to break ([#537](https://github.com/Bl4Cc4t/GoodTwitter2/issues/537), [#539](https://github.com/Bl4Cc4t/GoodTwitter2/issues/539), [#540](https://github.com/Bl4Cc4t/GoodTwitter2/issues/540), [#541](https://github.com/Bl4Cc4t/GoodTwitter2/issues/541)
+- fixed issues with twitter bird icon not showing up on Chrome ([#538](https://github.com/Bl4Cc4t/GoodTwitter2/issues/538)
+- ... and turned it into a toggle (find it under "Global look")
+
+
+## [0.0.44](https://github.com/Bl4Cc4t/GoodTwitter2/pull/536)
+*released 2023-04-04*
+
+#### New
+- replaced doge logo (???) with twitter logo
+
+#### Changes
+- fixed username showing up twice in the small profile view
+- translations updated
+
+
+## [0.0.43.2](https://github.com/Bl4Cc4t/GoodTwitter2/pull/529)
+*released 2023-01-24*
+
+#### Changes
+- bug fixes
+- translations updated
+
+
+## [0.0.43.1](https://github.com/Bl4Cc4t/GoodTwitter2/pull/522)
+*released 2023-01-20*
+
+#### Changes
+- fixed the force latest tweets mode ([#510](https://github.com/Bl4Cc4t/GoodTwitter2/pull/510))
+  - Twitter has removed this timeline setting and instead introduced tabs on the top of the timeline.
+  - ... which you need to click everytime you want to see the latest tweets (now called "Following").
+  - with the setting active, the "Following" tab is selected automatically everytime you visit `/home`
+
+
+## [0.0.43](https://github.com/Bl4Cc4t/GoodTwitter2/pull/515)
+*released 2023-01-13*
+
+#### New
+- Serbian translation (thanks [BaneSRB1](https://github.com/BaneSRB1)!, [#514](https://github.com/Bl4Cc4t/GoodTwitter2/pull/514))
+- added option to hide tweet analytics ([#510](https://github.com/Bl4Cc4t/GoodTwitter2/pull/510))
+
+
+## [0.0.42](https://github.com/Bl4Cc4t/GoodTwitter2/pull/506)
+*released 2022-12-04*
+
+#### New
+- re-added tweet source label ([#505](https://github.com/Bl4Cc4t/GoodTwitter2/issues/505))
+
+#### Changes
+- updated Spanish translation (thanks [@gaelcoral](https://github.com/gaelcoral)!)
+
+
+## [0.0.41.1](https://github.com/Bl4Cc4t/GoodTwitter2/pull/499)
+*released 2022-11-22*
+
+#### Changes
+- updated French translation (thanks [@Cypral](https://github.com/Cypral)!)
+- fixed verification reason & legacy profile layout issues ([#497](https://github.com/Bl4Cc4t/GoodTwitter2/issues/497))
+
+
+## [0.0.41](https://github.com/Bl4Cc4t/GoodTwitter2/pull/496)
+*released 2022-11-20*
+
+#### New
+- Bulgarian translation (thanks [@EdinUser](https://github.com/EdinUser)!, [#487](https://github.com/Bl4Cc4t/GoodTwitter2/issues/487))
+
+#### Changes
+- updated Vietnamese translation (thanks [@touanu](https://github.com/touanu)!)
+- fixed verification reason not showing up ([#492](https://github.com/Bl4Cc4t/GoodTwitter2/issues/492))
+- fixed some other styling issues
+
+
+## [0.0.40.7](https://github.com/Bl4Cc4t/GoodTwitter2/pull/486)
+*released 2022-10-02*
+
+#### Changes
+- updated Korean translation (thanks [@hellojo011](https://github.com/hellojo011)!)
+- fixed dropdown menu ([#484](https://github.com/Bl4Cc4t/GoodTwitter2/issues/484))
+- fixed images not showing up with biggerImagePreviews enabled ([#485](https://github.com/Bl4Cc4t/GoodTwitter2/issues/485))
+
+
+## [0.0.40.6](https://github.com/Bl4Cc4t/GoodTwitter2/pull/482)
+*released 2022-09-25*
+
+#### Changes
+- fixed biggerPreviews not showing any images ([#461](https://github.com/Bl4Cc4t/GoodTwitter2/issues/461), [#479](https://github.com/Bl4Cc4t/GoodTwitter2/issues/479))
+- fixed legacyProfileLayout not showing the follow/action buttons ([#478](https://github.com/Bl4Cc4t/GoodTwitter2/issues/478))
+
+
+## [0.0.40.5](https://github.com/Bl4Cc4t/GoodTwitter2/pull/477)
+*released 2022-09-24*
+
+#### Changes
+- fixed video progress not showing up when biggerPreviews was activated ([#442](https://github.com/Bl4Cc4t/GoodTwitter2/issues/442))
+- fixed legacyProfileLayout not showing up correctly ([#474](https://github.com/Bl4Cc4t/GoodTwitter2/issues/474))
+
+
+## [0.0.40.4](https://github.com/Bl4Cc4t/GoodTwitter2/pull/476)
+*released 2022-09-18*
+
+#### Changes
+- updated Romanian translation (thanks [@Andy9001](https://github.com/Andy9001)!)
+- fixed forceLatestTweets not working again ([#475](https://github.com/Bl4Cc4t/GoodTwitter2/issues/475))
+- fixed showMediaWithContentWarnings again ([#462](https://github.com/Bl4Cc4t/GoodTwitter2/issues/462))
+
+
+## [0.0.40.3](https://github.com/Bl4Cc4t/GoodTwitter2/pull/470)
+*released 2022-08-28*
+
+#### Changes
+- fixed hard refreshs when clicking navbar items ([#458](https://github.com/Bl4Cc4t/GoodTwitter2/issues/458))
+- fixed forceLatestTweets not hiding modal ([#469](https://github.com/Bl4Cc4t/GoodTwitter2/issues/469))
+- fixed showMediaWithContentWarnings ([#462](https://github.com/Bl4Cc4t/GoodTwitter2/issues/462))
+
+
+## [0.0.40.2](https://github.com/Bl4Cc4t/GoodTwitter2/pull/468)
+*released 2022-08-27*
+
+#### New
+- Ukrainian translation (thanks [@megamanyoutuber](https://github.com/megamanyoutuber)!, [#464](https://github.com/Bl4Cc4t/GoodTwitter2/issues/464))
+
+#### Changes
+- fixed notifications not showing up in the navbar, as introduced by the freezing bug fix ([#459](https://github.com/Bl4Cc4t/GoodTwitter2/issues/459))
+
+
+## [0.0.40.1](https://github.com/Bl4Cc4t/GoodTwitter2/pull/457)
+*released 2022-08-13*
+
+#### Changes
+- fixed the twitter freezing issues, courtesy of [@EdinUser](https://github.com/EdinUser)! ([#455](https://github.com/Bl4Cc4t/GoodTwitter2/issues/455))
+- Japanese & Russian translation updated with new strings
+
+
+## [0.0.40](https://github.com/Bl4Cc4t/GoodTwitter2/pull/445)
+*released 2022-07-30*
+
+#### New
+- option to redirect automatically from the [mobile site version](https://mobile.twitter.com) to the desktop one (thanks [@geyerbri](https://github.com/geyerbri)!, [#104](https://github.com/Bl4Cc4t/GoodTwitter2/issues/104), [#441](https://github.com/Bl4Cc4t/GoodTwitter2/issues/441))
+- option to redirect to `/media` when visiting profile pages ([#446](https://github.com/Bl4Cc4t/GoodTwitter2/issues/446))
+- 2 translations:
+  - Vietnamese in [#444](https://github.com/Bl4Cc4t/GoodTwitter2/pull/444) (thanks @touanu!)
+  - Turkish in [#450](https://github.com/Bl4Cc4t/GoodTwitter2/pull/450) (thanks @seaque!)
+- clicking the "copy link to tweet" button now removes the t parameter from the url ([#405](https://github.com/Bl4Cc4t/GoodTwitter2/issues/405))
+  - example: `https://twitter.com/Outrojules/status/1543220843995619328?s=20&t=fCFEatQ_iAtlyiHQCWCxoQ` -> `https://twitter.com/Outrojules/status/1543220843995619328?s=20`
+
+#### Changes
+- fixed square avatars again
+
+
+## [0.0.39](https://github.com/Bl4Cc4t/GoodTwitter2/pull/440)
+*released 2022-05-31*
+
+#### Changes
+- "Show 10 trends" is now "Show 5 trends", since 10 are now the default amount on the site
+- fixed "Hide follow suggestions" not working ([#438](https://github.com/Bl4Cc4t/GoodTwitter2/issues/438))
+- fixed "Show media with content warnings"
+- hopefully fixed communities button ([#424](https://github.com/Bl4Cc4t/GoodTwitter2/issues/424))
+- changed the way the "Legacy profile layout" gets built, possible fix for [#232](https://github.com/Bl4Cc4t/GoodTwitter2/issues/232), [#300](https://github.com/Bl4Cc4t/GoodTwitter2/issues/300), [#310](https://github.com/Bl4Cc4t/GoodTwitter2/issues/310) & [#387](https://github.com/Bl4Cc4t/GoodTwitter2/issues/387)?
+- some other fixes for the "Legacy profile layout"
+
+
+## [0.0.38](https://github.com/Bl4Cc4t/GoodTwitter2/pull/427)
+*released 2022-04-04*
+
+#### Changes
+- fixed t.co shortlink expansion on tweet pages
+- fixed translation button in timeline ([#425](https://github.com/Bl4Cc4t/GoodTwitter2/issues/425))
+- added communities (experimental, not able to test this myself, see [#424](https://github.com/Bl4Cc4t/GoodTwitter2/issues/424))
+
+Not many this time, sorry. I'm a bit short on time atm
+
+
+## [0.0.37](https://github.com/Bl4Cc4t/GoodTwitter2/pull/421)
+*released 2022-03-18*
+
+#### New
+- added Indonesian translation (thanks [@NekoSam395](https://github.com/NekoSam395)!)
+
+#### Changes
+- updated Japanese, Korean & Russian translation
+- fixed moment_maker issues ([#416](https://github.com/Bl4Cc4t/GoodTwitter2/issues/416))
+- fixed legacy profile layout issues, showing wrong values on profile pages ([#420](https://github.com/Bl4Cc4t/GoodTwitter2/issues/420))
+
+
+## [0.0.36.1](https://github.com/Bl4Cc4t/GoodTwitter2/pull/399)
+*released 2022-01-28*
+
+#### Changes
+- styling fixes.
+
+
+## [0.0.36](https://github.com/Bl4Cc4t/GoodTwitter2/pull/394)
+*released 2022-01-27*
+#### New
+- **[New option]** added toggles to always show media with content warnings
+  You can choose what will be shown, depending on the flags of the media.
+
+. | Image
+-|-
+Example tweet | ![image](https://user-images.githubusercontent.com/6740726/151444614-895706ca-b501-4a6a-a9a0-ad1966ed63fc.png)
+Settings | ![image](https://user-images.githubusercontent.com/6740726/151444453-833f6a16-ed24-4efe-97c8-6438bfc1afe2.png)
+
+#### Changes
+- switched translation file format from JSON to YAML
+- fixed "Force Latest" mode for "Latest Tweets" tab
+- some styling fixes
+
+#### Removed
+- broken toggle/code for *Disable auto refresh*
+- broken toggle/code for *Keep tweets in timeline*
+
+
+## [0.0.35](https://github.com/Bl4Cc4t/GoodTwitter2/pull/390)
+*released 2022-01-25*
+#### Changes
+- fixed the square icons (yes, again. the site changed right a day after the last version got released.) ([#383](https://github.com/Bl4Cc4t/GoodTwitter2/issues/383))
+- added support for hexagonal avatars and a toggle to disable them ([#391](https://github.com/Bl4Cc4t/GoodTwitter2/issues/391), [#392](https://github.com/Bl4Cc4t/GoodTwitter2/issues/392))
+
+#### Notes
+- Tampermonkey BETA was fixed a few days after the last update, it should work again now. ([tampermonkey#1385](https://github.com/Tampermonkey/tampermonkey/issues/1385))
+
+
+## [0.0.34](https://github.com/Bl4Cc4t/GoodTwitter2/pull/382)
+*released 2021-12-13*
+#### Changes
+- fixed the square icons yet again :/
+- fixed small avatar appearing in the legacy profile layout ([#380](https://github.com/Bl4Cc4t/GoodTwitter2/issues/380))
+- added option to hide the "promote tweet button" some users can have ([#377](https://github.com/Bl4Cc4t/GoodTwitter2/issues/377))
+- updated russian translation (thanks [BrandtnerKPW](https://github.com/BrandtnerKPW)!)
+
+#### Another note:
+Tampermonkey BETA currently does not work properly with the script, but the standard version works.
+I hope it gets fixed soon.
+
+
+## [0.0.33](https://github.com/Bl4Cc4t/GoodTwitter2/pull/373)
+*released 2021-11-16*
+#### Changes
+- coloring fixes of some elements
+- fixed the square icons again
+
+
 ## [0.0.32.1](https://github.com/Bl4Cc4t/GoodTwitter2/pull/360)
 *released 2021-10-15*
 
-Not many this time. And there are still many things to fix :/
-
 #### Changes
+Not many this time. And there are still many things to fix :/
 - option to choose where to hide follow suggestions (timeline and/or sidebar) ([#354](https://github.com/Bl4Cc4t/GoodTwitter2/issues/354))
 - fixed some silly bugs causing the site to think you're not logged in
 - added squared avatars I forgot in the "tweet your reply" box

@@ -1,15 +1,23 @@
 // ==UserScript==
 // @name          GoodTwitter 2 - Electric Boogaloo
-// @version       0.0.32.1
-// @description   A try to make Twitter look good again
+// @version       0.0.45
+// @description   A try to make Twitter look good again.
 // @author        schwarzkatz
 // @license       MIT
 // @match         https://twitter.com/*
+// @match         https://mobile.twitter.com/*
+// @match         https://x.com/*
+// @match         https://mobile.x.com/*
 // @exclude       https://twitter.com/i/cards/*
 // @exclude       https://twitter.com/i/release_notes
 // @exclude       https://twitter.com/*/privacy
 // @exclude       https://twitter.com/*/tos
 // @exclude       https://twitter.com/account/access
+// @exclude       https://x.com/i/cards/*
+// @exclude       https://x.com/i/release_notes
+// @exclude       https://x.com/*/privacy
+// @exclude       https://x.com/*/tos
+// @exclude       https://x.com/account/access
 // @grant         GM_deleteValue
 // @grant         GM_getResourceText
 // @grant         GM_getResourceURL
@@ -18,6 +26,7 @@
 // @grant         GM_info
 // @grant         GM_xmlhttpRequest
 // @connect       api.twitter.com
+// @connect       api.x.com
 // @resource      css https://github.com/Bl4Cc4t/GoodTwitter2/raw/master/twitter.gt2eb.style.css
 // @resource      emojiRegex https://github.com/Bl4Cc4t/GoodTwitter2/raw/master/data/emoji-regex.txt
 // @resource      pickrCss https://cdn.jsdelivr.net/npm/@simonwep/pickr/dist/themes/classic.min.css
@@ -36,6 +45,13 @@
   // do not execute on these pages
   if (getPath().match(/^login(\?.*)?$/) || (!isLoggedIn() && getPath().match(/^(\?.*)?$/))) {
     return
+  }
+
+  // redirect for mobile urls
+  if (window.location.host.startsWith("mobile.")) {
+    if (GM_getValue("opt_gt2").mobileRedirect) {
+      window.location.href = window.location.href.replace("//mobile.", "//")
+    } else return
   }
 
 
@@ -75,11 +91,14 @@
 
   // get kebab case (thisIsAString -> this-is-a-string)
   String.prototype.toKebab = function() {
-    let out = ""
-    for (let e of this.toString().split("")) {
-      out += e == e.toUpperCase() ? `-${e.toLowerCase()}` : e
-    }
-    return out
+    let arr = this.toString().split("")
+    return arr.map((e, i) => {
+      let add_dash = i > 0
+        && ((!isNaN(e) && isNaN(arr[i-1]))
+         || (isNaN(e) && !isNaN(arr[i-1]))
+         || (isNaN(e) && e == e.toUpperCase()))
+      return `${add_dash ? "-" : ""}${e.toLowerCase()}`
+    }).join("")
   }
 
   String.prototype.replaceAt = function(index, length, text) {
@@ -95,25 +114,59 @@
 
 
   // get account information
+  let info = null
   function getInfo() {
-    let sel = "#react-root ~ script"
-    let infoScript = $(sel).text()
-    function x(reg, defaultVal="") {
-      let m = infoScript.match(reg)
-      return m ? m[1] : defaultVal
+    if (info)
+      return info
+
+    let user = null
+    try {
+      for (let e of Array.from(document.querySelectorAll("#react-root ~ script"))) {
+        if (e.textContent.includes("__INITIAL_STATE__")) {
+          let match = e.textContent.match(/__INITIAL_STATE__=(\{.*?\});window/)
+          if (match) {
+            let initialState = JSON.parse(match[1])
+            user = Object.values(initialState?.entities?.users?.entities)[0] ?? null
+          }
+          break
+        }
+      }
+    } catch (e) {
+      console.error(e)
     }
-    return {
-      bannerUrl:  x(/profile_banner_url\":\"(.+?)\",/),
-      avatarUrl:  x(/profile_image_url_https\":\"(.+?)\",/, defaultAvatarUrl),
-      screenName: x(/screen_name\":\"(.+?)\",/, "youarenotloggedin"),
-      name:       x(/name\":\"(.+?)\",/, "Anonymous"),
-      id:         x(/id_str\":\"(\d+)\"/, "0"),
-      stats: {
-        tweets:    parseInt(x(/statuses_count\":(\d+),/, "0")),
-        followers: parseInt(x(/\"followers_count\":(\d+),/, "0")),
-        following: parseInt(x(/friends_count\":(\d+),/, "0")),
+
+
+    if (user) {
+      info = {
+        bannerUrl: user.profile_banner_url,
+        avatarUrl: user.profile_image_url_https,
+        screenName: user.screen_name,
+        name: user.name,
+        id: user.id_str,
+        stats: {
+          tweets: user.statuses_count,
+          followers: user.followers_count,
+          following: user.friends_count
+        }
+      }
+      console.log("user info", info)
+    } else {
+      console.error("match of __INITIAL_STATE__ unsuccessful, falling back to default values")
+      info = {
+        bannerUrl: "",
+        avatarUrl: defaultAvatarUrl,
+        screenName: "youarenotloggedin",
+        name: "Anonymous",
+        id: "0",
+        stats: {
+          tweets: 0,
+          followers: 0,
+          following: 0
+        }
       }
     }
+
+    return info
   }
 
 
@@ -134,17 +187,13 @@
   function getLocStr(key) {
     let lang = getLang()
     lang = Object.keys(i18n).includes(lang) ? lang : "en"
-    if (Object.keys(i18n[lang]).includes(key) && !i18n[lang][key].startsWith("*NEW*")) {
-      return i18n[lang][key]
-    } else {
-      return i18n.en[key]
-    }
+    return i18n[Object.keys(i18n[lang]).includes(key) ? lang : "en"][key]
   }
 
 
   // current path
   function getPath() {
-    return window.location.href.replace(/.*?twitter\.com\//, "")
+    return window.location.href.replace(/.*?(twitter|x)\.com\//, "")
   }
 
 
@@ -199,7 +248,7 @@
     return `${out.replace("&", "?")}`
   }
 
-
+  // request a tweet
   function requestTweet(id, cb) {
     GM_xmlhttpRequest({
       method: "GET",
@@ -213,6 +262,41 @@
       onload: function(res) {
         if (res.status == "200") {
           cb(JSON.parse(res.response))
+        } else {
+          console.warn(res)
+        }
+      }
+    })
+  }
+
+  // request tweet with content warnings
+  // the results from this api sometimes are missing the url entities, hence the new function.
+  function requestTweetCW(id, cb) {
+    GM_xmlhttpRequest({
+      method: "GET",
+      url: getRequestURL("https://twitter.com/i/api/graphql/bRL1YYMraLIBpo1PGLeFcw/TweetDetail", {
+        variables: {
+          focalTweetId: id,
+          includePromotedContent: false,
+          withBirdwatchNotes: false,
+          withDownvotePerspective: false,
+          withReactionsMetadata: false,
+          withReactionsPerspective: false,
+          withSuperFollowsTweetFields: false,
+          withSuperFollowsUserFields: false,
+          withVoice: false
+        }
+      }),
+      headers: getRequestHeaders(),
+      onload: function(res) {
+        if (res.status == "200") {
+          cb(
+            JSON.parse(res.response)
+            .data.threaded_conversation_with_injections.instructions
+            .find(e => e.type == "TimelineAddEntries").entries
+            .find(e => e.entryId.startsWith("tweet-"))
+            .content.itemContent.tweet_results.result.legacy
+          )
         } else {
           console.warn(res)
         }
@@ -388,38 +472,50 @@
 
   // custom options and their default values
   const opt_gt2 = {
-    forceLatest:              false,
-    disableAutoRefresh:       false,
-    keepTweetsInTL:           true,
-    biggerPreviews:           false,
+    // timeline
+    forceLatest: false,
+    biggerPreviews: false,
 
+    // tweets
     hideTranslateTweetButton: false,
-    tweetIconsPullLeft:       false,
+    tweetIconsPullLeft: false,
+    hidePromoteTweetButton: false,
+    showMediaWithContentWarnings: false,
+    showMediaWithContentWarningsSel: 7,
+    hideTweetAnalytics: false,
 
-    stickySidebars:           true,
-    smallSidebars:            false,
-    hideTrends:               false,
-    leftTrends:               true,
-    show10Trends:             false,
+    // sidebars
+    stickySidebars: true,
+    smallSidebars: false,
+    hideTrends: false,
+    leftTrends: true,
+    show5Trends: false,
 
-    legacyProfile:            false,
-    squareAvatars:            false,
-    enableQuickBlock:         false,
-    leftMedia:                false,
+    // profile
+    legacyProfile: false,
+    squareAvatars: false,
+    disableHexagonAvatars: false,
+    enableQuickBlock: false,
+    leftMedia: false,
+    profileMediaRedirect: false,
 
-    hideFollowSuggestions:    false,
+    // global look
+    hideFollowSuggestions: false,
     hideFollowSuggestionsSel: 7,
     hideFollowSuggestionsLocSel: 3,
-    fontOverride:             false,
-    fontOverrideValue:        "Arial",
-    colorOverride:            false,
-    colorOverrideValue:       "85, 102, 68",
-    hideMessageBox:           true,
-    rosettaIcons:             false,
-    favoriteLikes:            false,
+    fontOverride: false,
+    fontOverrideValue: "Arial",
+    colorOverride: false,
+    colorOverrideValue: "85, 102, 68",
+    hideMessageBox: true,
+    rosettaIcons: false,
+    favoriteLikes: false,
+    birdIcon: true,
 
-    updateNotifications:      true,
-    expandTcoShortlinks:      true,
+    // other
+    updateNotifications: true,
+    expandTcoShortlinks: true,
+    mobileRedirect: true,
   }
 
   // set default options
@@ -519,41 +615,60 @@
         <div class="gt2-settings">
           <div class="gt2-settings-sub-header">${getLocStr("settingsHeaderTimeline")}</div>
           ${getSettingTogglePart("forceLatest")}
-          ${getSettingTogglePart("disableAutoRefresh")}
-          ${getSettingTogglePart("keepTweetsInTL")}
           ${getSettingTogglePart("biggerPreviews")}
-          <div class="gt2-settings-seperator"></div>
+          <div class="gt2-settings-separator"></div>
 
           <div class="gt2-settings-sub-header">${getLocStr("statsTweets")}</div>
           ${getSettingTogglePart("hideTranslateTweetButton")}
           ${getSettingTogglePart("tweetIconsPullLeft")}
-          <div class="gt2-settings-seperator"></div>
+          ${getSettingTogglePart("hidePromoteTweetButton")}
+          ${getSettingTogglePart("showMediaWithContentWarnings", `
+            <div data-setting-name="showMediaWithContentWarningsBox" class="gt2-settings-multi-selection ${GM_getValue("opt_gt2").showMediaWithContentWarnings ? "" : "gt2-hidden"}">
+              <div data-setting-name="showMediaWithContentWarningsSel">
+                ${["Nudity", "Violence", "SensitiveContent"].map((e, i) => {
+                  let x = Math.pow(2, i)
+                  return `
+                    <div>
+                      <span>${getLocStr(`contentWarning${e}`)}</span>
+                      <div class="gt2-setting-toggle ${(GM_getValue("opt_gt2").showMediaWithContentWarningsSel & x) == x ? "gt2-active" : ""}" data-sel="${x}">
+                        <div></div>
+                        <div>${getSvg("tick")}</div>
+                      </div>
+                    </div>`
+                }).join("")}
+              </div>
+            </div>
+          `)}
+          ${getSettingTogglePart("hideTweetAnalytics")}
+          <div class="gt2-settings-separator"></div>
 
           <div class="gt2-settings-sub-header">${getLocStr("settingsHeaderSidebars")}</div>
           ${getSettingTogglePart("stickySidebars")}
           ${getSettingTogglePart("smallSidebars")}
           ${getSettingTogglePart("hideTrends")}
           ${getSettingTogglePart("leftTrends")}
-          ${getSettingTogglePart("show10Trends")}
-          <div class="gt2-settings-seperator"></div>
+          ${getSettingTogglePart("show5Trends")}
+          <div class="gt2-settings-separator"></div>
 
           <div class="gt2-settings-sub-header">${getLocStr("navProfile")}</div>
           ${getSettingTogglePart("legacyProfile")}
           ${getSettingTogglePart("squareAvatars")}
+          ${getSettingTogglePart("disableHexagonAvatars")}
           ${getSettingTogglePart("enableQuickBlock")}
           ${getSettingTogglePart("leftMedia")}
-          <div class="gt2-settings-seperator"></div>
+          ${getSettingTogglePart("profileMediaRedirect")}
+          <div class="gt2-settings-separator"></div>
 
           <div class="gt2-settings-sub-header">${getLocStr("settingsHeaderGlobalLook")}</div>
           ${getSettingTogglePart("hideFollowSuggestions", `
-            <div data-setting-name="hideFollowSuggestionsBox" class="${GM_getValue("opt_gt2").hideFollowSuggestions ? "" : "gt2-hidden"}">
+            <div data-setting-name="hideFollowSuggestionsBox" class="gt2-settings-multi-selection ${GM_getValue("opt_gt2").hideFollowSuggestions ? "" : "gt2-hidden"}">
               ${getLocStr("hideFollowSuggestionsBox").replace("$type$", `
                 <div data-setting-name="hideFollowSuggestionsSel">
                   ${["topics", "users", "navLists"].map((e, i) => {
                     let x = Math.pow(2, i)
                     return `<div>
                       <span>${getLocStr(e)}</span>
-                      <div class="gt2-setting-toggle ${(GM_getValue("opt_gt2").hideFollowSuggestionsSel & x) == x ? "gt2-active" : ""}" data-hfs-type="${x}">
+                      <div class="gt2-setting-toggle ${(GM_getValue("opt_gt2").hideFollowSuggestionsSel & x) == x ? "gt2-active" : ""}" data-sel="${x}">
                         <div></div>
                         <div>${getSvg("tick")}</div>
                       </div>
@@ -566,7 +681,7 @@
                     let x = Math.pow(2, i)
                     return `<div>
                       <span>${getLocStr(`settingsHeader${e}`)}</span>
-                      <div class="gt2-setting-toggle ${(GM_getValue("opt_gt2").hideFollowSuggestionsLocSel & x) == x ? "gt2-active" : ""}" data-hfs-loc="${x}">
+                      <div class="gt2-setting-toggle ${(GM_getValue("opt_gt2").hideFollowSuggestionsLocSel & x) == x ? "gt2-active" : ""}" data-sel="${x}">
                         <div></div>
                         <div>${getSvg("tick")}</div>
                       </div>
@@ -585,11 +700,13 @@
           ${getSettingTogglePart("hideMessageBox")}
           ${getSettingTogglePart("rosettaIcons")}
           ${getSettingTogglePart("favoriteLikes")}
-          <div class="gt2-settings-seperator"></div>
+          ${getSettingTogglePart("birdIcon")}
+          <div class="gt2-settings-separator"></div>
 
           <div class="gt2-settings-sub-header">${getLocStr("settingsHeaderOther")}</div>
           ${getSettingTogglePart("updateNotifications")}
           ${getSettingTogglePart("expandTcoShortlinks")}
+          ${getSettingTogglePart("mobileRedirect")}
         </div>
       `
       let $s = $("main section[aria-labelledby=detail-header]")
@@ -648,14 +765,11 @@
       $("body").toggleClass(`gt2-opt-${name.toKebab()}`)
     }
 
-    // hide follow suggestions
-    if ($(this).is("[data-hfs-type]")) {
+    // handle selector settings (hideFollowSuggestions, showMediaWithContentWarnings)
+    if ($(this).is("[data-sel]")) {
+      let sName = $(this).closest("[data-setting-name]").attr("data-setting-name")
       let opt = GM_getValue("opt_gt2")
-      GM_setValue("opt_gt2", Object.assign(opt, { ["hideFollowSuggestionsSel"]: opt.hideFollowSuggestionsSel ^ parseInt($(this).attr("data-hfs-type")) }))
-    }
-    if ($(this).is("[data-hfs-loc]")) {
-      let opt = GM_getValue("opt_gt2")
-      GM_setValue("opt_gt2", Object.assign(opt, { ["hideFollowSuggestionsLocSel"]: opt.hideFollowSuggestionsLocSel ^ parseInt($(this).attr("data-hfs-loc")) }))
+      GM_setValue("opt_gt2", Object.assign(opt, { [sName]: opt[sName] ^ parseInt($(this).attr("data-sel")) }))
     }
     disableTogglesIfNeeded()
   })
@@ -671,19 +785,8 @@
 
 
   function disableTogglesIfNeeded() {
-    // when autoRefresh is on, keepTweetsInTL must also be on and can not be deactivated (it is disabled)
-    let $t = $("div[data-setting-name=keepTweetsInTL]")
-    if (GM_getValue("opt_gt2").disableAutoRefresh) {
-      if (!GM_getValue("opt_gt2").keepTweetsInTL) {
-        $t.click()
-      }
-      $t.addClass("gt2-disabled")
-    } else {
-      $t.removeClass("gt2-disabled")
-    }
-
     // other trend related toggles are not needed when the trends are disabled
-    $("div[data-setting-name=leftTrends], div[data-setting-name=show10Trends]")
+    $("div[data-setting-name=leftTrends], div[data-setting-name=show5Trends]")
     [GM_getValue("opt_gt2").hideTrends ? "addClass" : "removeClass"]("gt2-disabled")
 
     // hide font input if fontOverride is disabled
@@ -697,6 +800,10 @@
     // hide follow suggestions
     $("[data-setting-name=hideFollowSuggestionsBox]")
     [GM_getValue("opt_gt2").hideFollowSuggestions ? "removeClass" : "addClass"]("gt2-hidden")
+
+    // showMediaWithContentWarnings
+    $("[data-setting-name=showMediaWithContentWarningsBox]")
+    [GM_getValue("opt_gt2").showMediaWithContentWarnings ? "removeClass" : "addClass"]("gt2-hidden")
   }
 
 
@@ -724,7 +831,7 @@
           <div class="gt2-nav-right">
             <div class="gt2-search"></div>
             <div class="gt2-toggle-navbar-dropdown">
-              <img src="${getInfo().avatarUrl.replace("normal.", "bigger.")}" />
+              <img src="${getInfo().avatarUrl.replace(/_(bigger|normal|(reasonably_)?small|\d*x\d+)/, "_bigger")}" />
             </div>
             <div class="gt2-compose">${getLocStr("composeNewTweet")}</div>
           </div>
@@ -733,20 +840,46 @@
       `)
 
       // home, notifications, messages
-      for (let e of [
+      for (let type of [
         "Home",
         "Notifications",
         "Messages",
         window.innerWidth < 1005 ? "Explore" : null
       ]) {
-        if (!e) continue
-        let $e = $(`nav > a[href="/${e.toLowerCase()}"]`)
-        if (!e.length) continue
-        $e.appendTo(".gt2-nav-left")
-        $(`.gt2-nav a[href="/${e.toLowerCase()}"] > div`)
+        if (!type) continue
+        let origElemSel = `nav > a[href^="/${type.toLowerCase()}"]:not([data-testid=AppTabBar_Profile_Link]):not([href$="/lists"])`
+        let $e = document.querySelector(origElemSel)
+        if (!$e) continue
+        document.querySelector(".gt2-nav-left").insertAdjacentHTML("beforeend", $e.outerHTML)
+
+        document.querySelectorAll(`.gt2-nav-left [data-testid]`)
+          .forEach(e => {
+            e.addEventListener("click", event => {
+              if (!event.ctrlKey) {
+                event.preventDefault()
+                let testid = event.target.closest("[data-testid]").dataset.testid
+                document.querySelector(`nav [data-testid=${testid}]`).click()
+              }
+            })
+          })
+
+        watchForChanges(origElemSel, e => {
+          let navbarElem = document.querySelector(`.gt2-nav-left [data-testid=${e.dataset.testid}]`)
+          if (!navbarElem) return
+          navbarElem.innerHTML = e.innerHTML
+          navbarElem.firstElementChild.setAttribute("data-gt2-color-override-ignore", "")
+          navbarElem.firstElementChild.insertAdjacentHTML("beforeend", `
+            <div class="gt2-nav-header">
+              ${getLocStr(`nav${type}`)}
+            </div>
+          `)
+        })
+
+        // $e.appendTo(".gt2-nav-left")
+        $(`.gt2-nav a[href^="/${type.toLowerCase()}"] > div`)
         .append(`
           <div class="gt2-nav-header">
-            ${getLocStr(`nav${e}`)}
+            ${getLocStr(`nav${type}`)}
           </div>
         `)
         .attr("data-gt2-color-override-ignore", "")
@@ -758,6 +891,21 @@
       // twitter logo
       $("h1 a[href='/home'] svg")
       .appendTo(".gt2-nav-center a")
+    })
+  }
+
+  function watchForChanges(selector, callback) {
+    waitForKeyElements(selector, $element => {
+      let element = $element[0]
+      if (element) {
+        new MutationObserver(mut => {
+          mut.forEach(() => callback(element))
+        }).observe(element, {
+          attributes: true,
+          subtree: true,
+          childList: true
+        })
+      }
     })
   }
 
@@ -860,7 +1008,7 @@
         <a ${href}="/${i.screenName}" class="gt2-banner" style="background-image: ${i.bannerUrl ? `url(${i.bannerUrl}/600x200)` : "unset"};"></a>
         <div>
           <a ${href}="/${i.screenName}" class="gt2-avatar">
-            <img src="${i.avatarUrl.replace("normal.", "bigger.")}"/>
+            <img src="${i.avatarUrl.replace(/_(bigger|normal|(reasonably_)?small|\d*x\d+)/, "_bigger")}"/>
           </a>
           <div class="gt2-user">
             <a ${href}="/${i.screenName}" class="gt2-name">${i.name.replaceEmojis()}</a>
@@ -927,25 +1075,20 @@
 
   // recreate the legacy profile layout
   function rebuildLegacyProfile() {
-    let currentScreenName = getPath().split("/")[0].split("?")[0].split("#")[0]
+    let currentScreenName = getPath().match(/^intent\/(user|follow)/)
+      ? getPath().match(/screen_name=(\w+)/)[1]
+      : getPath().split("/")[0].split("?")[0].split("#")[0]
     console.log(`rebuild: ${currentScreenName}`)
 
 
-    let profileSel = "div[data-testid=primaryColumn] > div > div:nth-child(2) > div > div > div:nth-child(1) > div:nth-child(2)"
+    let profileSel = "div[data-testid=primaryColumn] > div > div:nth-last-child(1) > div > div > div:nth-child(1) > div:nth-child(2)"
 
-    waitForKeyElements(`div[data-testid=primaryColumn] > div > div:nth-child(2) > div > div > div:nth-child(1)`, () => {
-      // observe changes
-      let lplMut = new MutationObserver(mut => {
-        mut.forEach(m => {
-          console.log(m.target)
-        })
-      }).observe($(`div[data-testid=primaryColumn] > div > div:nth-child(2) > div > div > div:nth-child(1)`)[0], {
-        childList: true,
-        subtree: true
-      })
-    })
-
-    waitForKeyElements(`a[href='/${currentScreenName}/photo' i] img`, () => {
+    waitForKeyElements([
+      `a[href="/${currentScreenName}/photo" i] img`,
+      `a[href="/${currentScreenName}/nft" i] img`,
+      `${profileSel} [data-testid=UserDescription] [href="https://support.twitter.com/articles/20169222"]`, // withheld in country
+      `${profileSel} [data-testid=UserDescription] [href="https://support.twitter.com/articles/20169199"]`  // temporarily unavailable (Media Policy Violation)
+    ].join(", "), (e) => {
       // remove previously added profile
       if ($(".gt2-legacy-profile-nav").length) {
         $(".gt2-legacy-profile-banner, .gt2-legacy-profile-nav").remove()
@@ -953,70 +1096,74 @@
       }
 
 
-      let $profile = $(profileSel)
-
-      // information (constant)
+      // profile information
       const i = {
-        $banner:        $("a[href$='/header_photo'] img"),
-        avatarUrl:      $("a[href$='/photo'] img"),
-        screenName:     $profile.find("> div:nth-child(2) > div > div > div:nth-child(2) > div:nth-child(1) > span").text().slice(1),
-        followsYou:     $profile.find("> div:nth-child(2) > div > div > div:nth-child(2) > div:nth-child(2)"),
-        nameHTML:       $profile.find("> div:nth-child(2) > div > div > div:nth-child(1) > div").html(),
-        joinDateHTML:   $profile.find("div[data-testid=UserProfileHeader_Items] > span:last-child").html(),
-        followingRnd:   $profile.find(`a[href$="/following"] > span:first-child, > div:not(:first-child) div:nth-child(1) > [role=button]:first-child:last-child > span:first-child`).first().text().trim(),
-        followersRnd:   $profile.find(`a[href$="/followers"] > span:first-child, > div:not(:first-child) div:nth-child(2) > [role=button]:first-child:last-child > span:first-child`).first().text().trim(),
-        screenNameOnly: false
-      }
+        banner:         () => $("a[href$='/header_photo'] img"),
+        avatar:         () => $(profileSel).find("a[href$='/photo'] img, a[href$='/nft'] img").first(),
+        screenName:     () => $(profileSel).find("> [data-testid=UserName] > div:nth-child(1) > div [dir] > span:contains(@):not(:has(> *))").text().slice(1),
+        followsYou:     () => $(profileSel).find("> [data-testid=UserName] > div:nth-child(1) > div > div:nth-child(2) > div:nth-child(2)"),
+        name:       () => $(profileSel).find("> [data-testid=UserName] > div:nth-child(1) > div > div:nth-child(1) > div"),
+        automated:      () => $(profileSel).find("> [data-testid=UserName] > div:nth-child(2)"),
+        joinDateHTML:   () => $(profileSel).find("div[data-testid=UserProfileHeader_Items] > span:last-child").html(),
+        followingRnd:   () => $(profileSel).find(`a[href$="/following"] > span:first-child, > div:not(:first-child) div:nth-child(1) > [role=button]:first-child:last-child > span:first-child`).first().text().trim(),
+        followersRnd:   () => $(profileSel).find(`a[href$="/followers"] > span:first-child, > div:not(:first-child) div:nth-child(2) > [role=button]:first-child:last-child > span:first-child`).first().text().trim(),
 
-      if (i.screenName == "") {
-        i.screenNameOnly = true
-        i.screenName = $(i.nameHTML).text().trim().slice(1)
+        // booleans
+        hasOnlyScreenName:  () => $(profileSel).find("> [data-testid=UserName] > div:nth-child(1) > div > div").length == 1,
+        avatarIsHex:        () => $(profileSel).find("a[href$='/nft']").length > 0,
+
+        // sidebar elements
+        description: () => $(profileSel).find("div[data-testid=UserDescription]"),
+        items:       () => $(profileSel).find("div[data-testid=UserProfileHeader_Items]"),
+        fyk:         () => $(profileSel).find("> div:last-child:not(:nth-child(2)) > div:last-child:first-child")
       }
 
 
       if (!$(".gt2-legacy-profile-banner").length) {
         $("header").before(`
           <div class="gt2-legacy-profile-banner">
-            ${i.$banner.length ? `<img src="${i.$banner.attr("src").match(/(\S+)\/\d+x\d+/)[1]}/1500x500" />` : ""}
+            ${i.banner().length ? `<img src="${i.banner().attr("src").match(/(\S+)\/\d+x\d+/)[1]}/1500x500" />` : ""}
           </div>
           <div class="gt2-legacy-profile-nav">
             <div class="gt2-legacy-profile-nav-left">
-              <img src="${i.avatarUrl.length ? i.avatarUrl.attr("src").replace(/_(bigger|normal|\d*x\d+)/, "_400x400") : defaultAvatarUrl}" />
+              <div class="gt2-legacy-profile-nav-avatar ${i.avatarIsHex() ? "gt2-avatar-hex" : ""}">
+                <img src="${i.avatar().length ? i.avatar().attr("src").replace(/_(bigger|normal|(reasonably_)?small|\d*x\d+)/, "_400x400") : defaultAvatarUrl}" />
+              </div>
               <div>
-                <div class="gt2-legacy-profile-name">${i.nameHTML}</div>
+                <div class="gt2-legacy-profile-name">${i.name().html()}</div>
                 <div class="gt2-legacy-profile-screen-name-wrap">
-                  ${i.screenNameOnly ? "" : `
+                  ${i.hasOnlyScreenName() ? "" : `
                     <div class="gt2-legacy-profile-screen-name">
-                      @<span>${i.screenName}</span>
+                      @<span>${i.screenName()}</span>
                     </div>
                   `}
-                  ${i.followsYou.length ? i.followsYou.prop("outerHTML") : ""}
+                  ${i.followsYou().length ? i.followsYou().prop("outerHTML") : ""}
                 </div>
               </div>
             </div>
             <div class="gt2-legacy-profile-nav-center">
-              <a href="/${i.screenName}" title="">
+              <a href="/${i.screenName()}" title="">
                 <div>${getLocStr("statsTweets")}</div>
                 <div>0</div>
               </a>
-              <a href="/${i.screenName}/following" title="">
+              <a href="/${i.screenName()}/following" title="">
                 <div>${getLocStr("statsFollowing")}</div>
-                <div>${i.followingRnd}</div>
+                <div>${i.followingRnd() || 0}</div>
               </a>
-              <a href="/${i.screenName}/followers" title="">
+              <a href="/${i.screenName()}/followers" title="">
                 <div>${getLocStr("statsFollowers")}</div>
-                <div>${i.followersRnd}</div>
+                <div>${i.followersRnd() || 0}</div>
               </a>
-              <a href="/${i.screenName}/likes" title="">
+              <a href="/${i.screenName()}/likes" title="">
                 <div>${getLocStr("statsLikes")}</div>
                 <div>0</div>
               </a>
               <!--
-                <a href="/${i.screenName}/lists" title="">
+                <a href="/${i.screenName()}/lists" title="">
                   <div>${getLocStr("navLists")}</div>
                   <div></div>
                 </a>
-                <a href="/${i.screenName}/moments" title="">
+                <a href="/${i.screenName()}/moments" title="">
                   <div>${getLocStr("statsMoments")}</div>
                   <div></div>
                 </a>
@@ -1028,16 +1175,16 @@
       }
 
       // add like and tweet count
-      requestUser(i.screenName, res => {
+      requestUser(i.screenName(), res => {
         let profileData = res.data.user
         let pleg = profileData.legacy
 
         // profile id
-        $(".gt2-legacy-profile-info").attr("data-profile-id", profileData.rest_id)
+        waitForKeyElements(".gt2-legacy-profile-info > :first", e => $(e).parent().attr("data-profile-id", profileData.rest_id))
 
         // change stats
         for (let tmp of [
-          [i.screenName, "statuses_count"],
+          [i.screenName(), "statuses_count"],
           ["following", "friends_count"],
           ["followers", "followers_count"],
           ["likes", "favourites_count"]
@@ -1057,41 +1204,68 @@
       })
 
       // sidebar profile information
-      waitForKeyElements(`[href="/${getPath().split("/")[0].split("?")[0].split("#")[0]}/following" i]`, () => {
+      waitForKeyElements(`[href="/${
+        getPath().match(/^intent\/(user|follow)/)
+          ? getPath().match(/screen_name=(\w+)/)[1]
+          : getPath().split("/")[0].split("?")[0].split("#")[0]
+        }/following" i]`, () => {
         $(".gt2-legacy-profile-info").data("alreadyFound", false)
         waitForKeyElements(".gt2-legacy-profile-info", () => {
-          if (!$(".gt2-legacy-profile-info .gt2-legacy-profile-name").length) {
-            // elements
-            let e = {
-              $description: $profile.find("div[data-testid=UserDescription]"),
-              $items:       $profile.find("div[data-testid=UserProfileHeader_Items]"),
-              $fyk:         $profile.find("> div:last-child:not(:nth-child(2)) > div:last-child:first-child")
-            }
-            i.screenName  = $profile.find("> div:nth-child(2) > div > div > div:nth-child(2) > div:nth-child(1) > span").text().slice(1)
-            i.followsYou  = $profile.find("> div:nth-child(2) > div > div > div:nth-child(2) > div:nth-child(2)")
-            i.nameHTML    = $profile.find("> div:nth-child(2) > div > div > div:nth-child(1) > div").html()
-            if (i.screenName == "") {
-              i.screenNameOnly = true
-              i.screenName = $(i.nameHTML).text().trim().slice(1)
-            }
-
+          if (!$(".gt2-legacy-profile-info .gt2-legacy-profile-screen-name").length) {
             $(".gt2-legacy-profile-info").append(`
-              <div class="gt2-legacy-profile-name">${i.nameHTML}</div>
+              <div class="gt2-legacy-profile-name"></div>
               <div class="gt2-legacy-profile-screen-name-wrap">
-                ${i.screenNameOnly ? "" : `
+                ${i.hasOnlyScreenName() ? "" : `
                   <div class="gt2-legacy-profile-screen-name">
-                    @<span>${i.screenName}</span>
+                    @<span>${i.screenName()}</span>
                   </div>
                 `}
-                ${i.followsYou.length ? i.followsYou.prop("outerHTML") : ""}
+                ${i.followsYou().length ? i.followsYou().prop("outerHTML") : ""}
               </div>
-              ${e.$description.length ? `<div class="gt2-legacy-profile-description">${e.$description.parent().html()}</div>` : ""}
-              <div class="gt2-legacy-profile-items">${e.$items.length ? e.$items.html() : ""}</div>
-              ${e.$fyk.length         ? `<div class="gt2-legacy-profile-fyk">${e.$fyk.prop("outerHTML")}</div>`               : ""}
+              ${i.automated().length ? `<div class="gt2-legacy-profile-automated">${i.automated().prop("outerHTML")}</div>` : ""}
+              ${i.description().length ? `<div class="gt2-legacy-profile-description">${i.description().parent().html()}</div>` : ""}
+              <div class="gt2-legacy-profile-items">
+                ${i.items().length ? i.items().html() : ""}
+              </div>
+              ${i.fyk().length ? `<div class="gt2-legacy-profile-fyk">${i.fyk().prop("outerHTML")}</div>` : ""}
             `)
 
+            document.querySelector(".gt2-legacy-profile-info .gt2-legacy-profile-name")
+              .insertAdjacentHTML("afterbegin", i.name()[0].innerHTML)
+
+              document.querySelector(`.gt2-legacy-profile-info .gt2-legacy-profile-name [data-testid=icon-verified]`)
+                ?.parentElement?.addEventListener("click", e => {
+                  document.querySelector(`${profileSel} [data-testid=icon-verified]`)
+                    ?.dispatchEvent(new MouseEvent("click", {bubbles: true}))
+
+                  // calculate position of the box
+                  waitForKeyElements(`#layers > div:nth-child(2) > div > div > div:nth-child(2)`, $floatingBox => {
+                    let floatingBox = $floatingBox[0]
+                    let boxBcr = floatingBox.getBoundingClientRect()
+                    let buttonBcr = e.target.getBoundingClientRect()
+
+                    const pad = 20
+                    let left = Math.max(pad, (buttonBcr.left + buttonBcr.width / 2 - boxBcr.width / 2))
+                    let leftMax = innerWidth - pad
+                    let topBoxBelow = buttonBcr.bottom + 10
+                    let topBoxAbove = Math.max(pad, buttonBcr.top - 10 - boxBcr.height)
+                    let topBoxBelowMax = innerHeight - pad
+
+                    document.querySelector(".gt2-style-verification")?.remove()
+                    document.head.insertAdjacentHTML("beforebegin", `
+                      <style class="gt2-style-verification">
+                        #layers > div:nth-child(2) > div > div > div:nth-child(2) {
+                          left: ${Math.round((left + boxBcr.width < leftMax) ? left : leftMax)}px !important;
+                          top: ${Math.round((topBoxBelow + boxBcr.height < topBoxBelowMax) ? topBoxBelow : topBoxAbove)}px !important;
+                          position: fixed !important;
+                        }
+                      </style>
+                    `)
+                  })
+                })
+
             GM_setValue("hasRun_InsertFYK", false)
-            waitForKeyElements(`a[href$="/followers_you_follow"] img`, e => {
+            waitForKeyElements(`a[href$="/followers_you_follow"] div[style*=background-image] + img`, e => {
               if (!GM_getValue("hasRun_InsertFYK")) {
                 $(".gt2-legacy-profile-fyk").html($(e).parents(`a[href$="/followers_you_follow"]`).prop("outerHTML"))
                 GM_setValue("hasRun_InsertFYK", true)
@@ -1103,23 +1277,20 @@
 
       // buttons
       if (!$(".gt2-legacy-profile-nav-right > div").length) {
-        $profile.find("> div:nth-child(1) > div").detach().appendTo(".gt2-legacy-profile-nav-right")
+        $(profileSel).find("> div:nth-child(1) > div:last-child").detach().appendTo(".gt2-legacy-profile-nav-right")
       }
 
     })
 
-    // profile suspended / not found / temporarily restricted (first view)
+    // profile suspended / not found
     waitForKeyElements([
-      `body:not([data-gt2-path^="messages"]) [data-testid=emptyState] > div:nth-child(2) > *:not(a)`, // not found
-      `[data-testid=emptyState] [href="https://support.twitter.com/articles/18311"]`, // suspended
-      `[data-testid=emptyState] [href="https://support.twitter.com/articles/20169222"]`, // withheld in country
-      `[data-testid=UserDescription] [href="https://support.twitter.com/articles/20169199"]` // temporarily unavailable (Media Policy Violation)
+      `body:not([data-gt2-path^="messages"]) [data-testid=empty_state_body_text] > *:not(a):first-child:last-child`, // not found
+      `[data-testid=emptyState] [href="https://help.twitter.com/rules-and-policies/twitter-rules"]`           // suspended
     ].join(", "), () => {
       let $tmp = $(profileSel).find("> div:nth-child(2) > div > div")
       let i = {
-        screenName: $tmp.find("> div:nth-last-child(1)").text().trim().slice(1),
-        nameHTML:   $tmp.find("> div").length > 1 ? $tmp.find("> div:nth-child(1)").html() : null,
-        avatarUrl:  defaultAvatarUrl
+        screenName: () => $tmp.find("> div:nth-last-child(1)").text().trim().slice(1),
+        nameHTML:   () => $tmp.find("> div").length > 1 ? $tmp.find("> div:nth-child(1)").html() : null
       }
       $("body").addClass("gt2-profile-not-found")
       $("header").before(`
@@ -1128,32 +1299,34 @@
         </div>
         <div class="gt2-legacy-profile-nav">
           <div class="gt2-legacy-profile-nav-left">
-            <img src="${i.avatarUrl}" />
+            <div class="gt2-legacy-profile-nav-avatar">
+              <img src="${defaultAvatarUrl}" />
+            </div>
             <div>
-              <a href="/${i.screenName}" class="gt2-legacy-profile-name">${i.nameHTML ? i.nameHTML : `@${i.screenName}`}</a>
-              ${i.nameHTML ? `
+              <a href="/${i.screenName()}" class="gt2-legacy-profile-name">${i.nameHTML() ? i.nameHTML() : `@${i.screenName()}`}</a>
+              ${i.nameHTML() ? `
                 <div class="gt2-legacy-profile-screen-name-wrap">
-                  <a href="/${i.screenName}" class="gt2-legacy-profile-screen-name">
-                  @<span>${i.screenName}</span>
+                  <a href="/${i.screenName()}" class="gt2-legacy-profile-screen-name">
+                  @<span>${i.screenName()}</span>
                   </a>
                 </div>
               ` : ""}
             </div>
           </div>
           <div class="gt2-legacy-profile-nav-center">
-            <a href="/${i.screenName}">
+            <a href="/${i.screenName()}">
               <div>${getLocStr("statsTweets")}</div>
               <div>0</div>
             </a>
-            <a href="/${i.screenName}/following">
+            <a href="/${i.screenName()}/following">
               <div>${getLocStr("statsFollowing")}</div>
               <div>0</div>
             </a>
-            <a href="/${i.screenName}/followers">
+            <a href="/${i.screenName()}/followers">
               <div>${getLocStr("statsFollowers")}</div>
               <div>0</div>
             </a>
-            <a href="/${i.screenName}/likes">
+            <a href="/${i.screenName()}/likes">
               <div>${getLocStr("statsLikes")}</div>
               <div>0</div>
             </a>
@@ -1163,11 +1336,11 @@
       `)
       waitForKeyElements(".gt2-legacy-profile-info", () => {
         $(".gt2-legacy-profile-info").append(`
-          <a href="/${i.screenName}" class="gt2-legacy-profile-name">${i.nameHTML ? i.nameHTML : `@${i.screenName}`}</a>
-          ${i.nameHTML ? `
+          <a href="/${i.screenName()}" class="gt2-legacy-profile-name">${i.nameHTML() ? i.nameHTML() : `@${i.screenName()}`}</a>
+          ${i.nameHTML() ? `
             <div class="gt2-legacy-profile-screen-name-wrap">
-              <a href="/${i.screenName}" class="gt2-legacy-profile-screen-name">
-              @<span>${i.screenName}</span>
+              <a href="/${i.screenName()}" class="gt2-legacy-profile-screen-name">
+                @<span>${i.screenName()}</span>
               </a>
             </div>
           ` : ""}
@@ -1179,48 +1352,28 @@
 
   // force latest tweets view.
   function forceLatest() {
-    let sparkOptToggle  = "div[data-testid=primaryColumn] > div > div:nth-child(1) > div:nth-child(1) > div > div > div > div > div:nth-child(2) div[aria-haspopup]"
-    let sparkOpt        = "#react-root h2 + div > div:nth-child(2) > div > div > div > div:nth-child(2) > div:nth-child(3)"
-
-    GM_setValue("hasRun_forceLatest", false)
-    waitForKeyElements(sparkOptToggle, () => {
-      if (!GM_getValue("hasRun_forceLatest")) {
-        $(sparkOptToggle).click()
-        $("body").addClass("gt2-hide-spark-opt")
-      }
-
-      waitForKeyElements(`${sparkOpt} a[href='/settings/content_preferences']`, () => {
-        if (!GM_getValue("hasRun_forceLatest")) {
-          GM_setValue("hasRun_forceLatest", true)
-          if ($(sparkOpt).find("> div:nth-child(1) path").length == 3) {
-            $(sparkOpt).children().eq(1).click()
-          } else {
-            $(sparkOptToggle).click()
-          }
-          $("body").removeClass("gt2-hide-spark-opt")
-        }
-      })
+    waitForKeyElements(`body:not([data-switched-to-latest]) [data-testid=ScrollSnap-List] > div:nth-child(2) > [href="/home"][aria-selected=false]`, e => {
+      e[0].click()
+      document.body.setAttribute("data-switched-to-latest", "")
     })
   }
 
 
-  // handle trends (wrap, move and show10)
+  // handle trends (hide, move, wrap)
   function handleTrends() {
     let w = window.innerWidth
-    let trends = `div[data-testid=trend]:not(.gt2-trend-wrapped),
-                  section[aria-labelledby^=accessible-list] a[href="/explore/tabs/for-you"] > div > span:not(.gt2-trend-wrapped)`
+    let trends = `section:not(.gt2-trends-handled) div[data-testid=trend]:not(.gt2-trend-wrapped),
+                  section[aria-labelledby^=accessible-list]:not(.gt2-trends-handled) a[href="/explore/tabs/for-you"] > div > span:not(.gt2-trend-wrapped)`
 
-    waitForKeyElements(trends, () => {
-
+    waitForKeyElements(trends, e => {
       // actions for the whole container
       if (!$(trends).parents("section").hasClass("gt2-trends-handled")
         && $(trends).parents("div[data-testid=sidebarColumn]").length
       ) {
-        $(trends).parents("section").addClass("gt2-trends-handled")
 
         // hide trends
         if (GM_getValue("opt_gt2").hideTrends) {
-          $(trends).parents("section").parent().parent().parent().remove()
+          $(trends).parents("section").parent().parent().remove()
           return
         }
 
@@ -1230,22 +1383,18 @@
               || (GM_getValue("opt_gt2").smallSidebars && w > 1230))) {
           if ($(".gt2-trends").length) $(".gt2-trends").remove()
 
-          $(trends).parents("section").parent().parent().parent()
+          $(trends).parents("section").parent().parent()
           .detach().addClass("gt2-trends")
           .appendTo(".gt2-left-sidebar")
         }
 
-        // show 10 trends
-        if (GM_getValue("opt_gt2").show10Trends) {
-          if ($(trends).parent().parent().find("> div").length == 7) {
-            $(trends).parent().parent().find("> div[role=button]").click()
-          }
-        }
+        $(trends).parents("section").addClass("gt2-trends-handled")
       }
 
+
       // wrap trends in anchors
-      $(trends).each(function() {
-        let $toWrap = $(this).find("> div > div:nth-child(2) > span[dir]")
+      $(e).each(function() {
+        let $toWrap = $(this).find("> div > div:nth-child(2) > span [dir]")
         if ($toWrap.length) {
           $(this).addClass("gt2-trend-wrapped")
           let txt = $toWrap.text()
@@ -1321,6 +1470,7 @@
   // display standard information for blocked profile
   function displayBlockedProfileData() {
     let screenName = getPath().split("/")[0].split("?")[0].split("#")[0]
+    $("body").addClass("gt2-page-profile-youre-blocked")
 
     requestUser(screenName, res => {
       let profileData = res.data.user
@@ -1428,36 +1578,11 @@
         })
 
         // profile id
-        $(".gt2-legacy-profile-info").attr("data-profile-id", profileData.rest_id)
+        waitForKeyElements(".gt2-legacy-profile-info > :first", e => $(e).parent().attr("data-profile-id", profileData.rest_id))
       })
     })
   }
 
-
-  // removeChild interception
-  /*
-  Element.prototype.removeChild = (function(fun) {
-    return function(child) {
-      // if ([
-      //   "a[data-testid=AppTabBar_Home_Link]",
-      //   "a[data-testid=AppTabBar_Notifications_Link]",
-      //   "a[data-testid=AppTabBar_DirectMessage_Link]"
-      // ].some(e => $(child).parent().parent().is(e))) {
-      //   return child
-      // }
-
-      return fun.apply(this, arguments)
-    }
-  }(Element.prototype.removeChild))
-  */
-
-
-  //
-  // $("body").on("ended", "video[poster='https://pbs.twimg.com/ext_tw_video_thumb/']", function(e) {
-  //   e.preventDefault()
-  //   console.log("test");
-  //   console.log(this);
-  // })
 
 
 
@@ -1487,44 +1612,49 @@
 
 
   // translate a tweet or LPL bio
-  $("body").on("click", ".gt2-translate-tweet, .gt2-legacy-profile-info [data-testid=UserDescription] + [role=button]", function(event) {
+  $("body")[0].addEventListener("click", function(event) {
+    if (!$(event.target).is(".gt2-translate-tweet, .gt2-legacy-profile-info [data-testid=UserDescription] + [role=button] span")) return
     event.preventDefault()
+    console.log("translating tweet");
+
+    let target = $(event.target).is(".gt2-translate-tweet") ? event.target : $(event.target).parents("[role=button]")[0]
 
     // already translated
-    if ($(this).parent().find(".gt2-translated-tweet").length) {
-      $(this).addClass("gt2-hidden")
-      $(this).parent().find(".gt2-translated-tweet, .gt2-translated-tweet-info").removeClass("gt2-hidden")
+    if ($(target).parent().find(".gt2-translated-tweet").length) {
+      $(target).addClass("gt2-hidden")
+      $(target).parent().find(".gt2-translated-tweet, .gt2-translated-tweet-info").removeClass("gt2-hidden")
       return
     }
 
-    let id = $(this).parents("article[data-testid=tweet]").length
-      ? $(this).parents("article[data-testid=tweet]").find(`> div > div > div > div > div > div:nth-child(1) a[href*='/status/'],
-                                         div[data-testid=tweet] + div > div:nth-child(3) a[href*='/status/']`).attr("href").split("/")[3]
+    let id = $(target).parents("article[data-testid=tweet]").length
+      ? $(target).parents("article[data-testid=tweet]")
+        .find(`> div > div > div > div > div > div:nth-child(1) a[href*='/status/'],
+               div[data-testid=tweet] + div > div:nth-child(3) a[href*='/status/']`).attr("href").split("/")[3]
       : null
 
     // embedded tweet
-    if ($(this).parents("[role=link]").parents("article[data-testid=tweet]").length) {
-      requestTweet(id, res => translateTweet(this, res.quoted_status_id_str))
+    if ($(target).parents("[role=link]").parents("article[data-testid=tweet]").length) {
+      requestTweet(id, res => translateTweet(target, res.quoted_status_id_str))
 
     // normal tweet with embedded one
-    } else if ($(this).parents("article[data-testid=tweet]").find("[role=link] [lang]").length) {
-      console.log("aaa");
-      requestTweet(id, res => translateTweet(this, id, res.quoted_status_id_str))
+    } else if ($(target).parents("article[data-testid=tweet]").find("[role=link] [lang]").length) {
+      requestTweet(id, res => translateTweet(target, id, res.quoted_status_id_str))
 
     // normal tweet or bio
     } else {
-      translateTweet(this, id)
+      translateTweet(target, id)
     }
-  })
+  }, true)
 
 
   function translateTweet(e, id, quoteId) {
     let isTweet = $(e).is(".gt2-translate-tweet")
     GM_setValue("tmp_translatedTweetInfo", getLocStr("translatedTweetInfo"))
+    let url = `https://twitter.com/i/api/1.1/strato/column/None/${isTweet ? `tweetId=${id}` : `profileUserId=${$(".gt2-legacy-profile-info").data("profile-id")}`},destinationLanguage=None,translationSource=Some(Google),feature=None,timeout=None,onlyCached=None/translation/service/translate${isTweet ? "Tweet" : "Profile"}`
 
     GM_xmlhttpRequest({
       method: "GET",
-      url:    `https://twitter.com/i/api/1.1/strato/column/None/${isTweet ? `tweetId=${id}` : `profileUserId=${$(".gt2-legacy-profile-info").data("profile-id")}`},destinationLanguage=None,translationSource=Some(Google),feature=None,timeout=None,onlyCached=None/translation/service/translate${isTweet ? "Tweet" : "Profile"}`,
+      url,
       headers: getRequestHeaders(isTweet ? {
         referer: `https://twitter.com/i/status/${id}`
       } : {}),
@@ -1537,7 +1667,7 @@
 
           // handle entities in tweet
           if (o.entities) {
-            // remove embedded url if applicable (https://twitter.com/ella_hollywood/status/1395290916303212544)
+            // remove embedded url if applicable
             if (quoteId && o.entities.urls) {
               let tco = o.entities.urls.find(x => x.expanded_url.endsWith(quoteId))
               if (tco) {
@@ -1566,6 +1696,7 @@
           `)
         } else {
           console.error("Error occurred while translating.")
+          console.error(url)
           console.error(res)
         }
       }
@@ -1574,137 +1705,13 @@
 
 
   // hide translation
-  $("body").on("click", ".gt2-translated-tweet-info", function(event) {
+  $("body")[0].addEventListener("click", function(event) {
+    if (!$(event.target).is(".gt2-translated-tweet-info")) return
     event.preventDefault()
 
-    $(this).parent().find(".gt2-translated-tweet, .gt2-translated-tweet-info").addClass("gt2-hidden")
-    $(this).prevAll(".gt2-translate-tweet, [role=button]").removeClass("gt2-hidden")
-  })
-
-
-
-
-  // ########################
-  // #  disableAutoRefresh  #
-  // ########################
-
-
-  // russian numbering
-  function getRusShowNew(nr) {
-    let end
-    let t1 = nr.toString().slice(-1)
-    let t2 = nr.toString().slice(-2)
-
-    if (t1 == 1)                          end = "новый твит"
-    if (t1 >= 2 && t1 <= 4)               end = "новых твита"
-    if (t1 == 0 || (t1 >= 5 && t1 <= 9))  end = "новых твитов"
-    if (t2 >= 11 && t2 <= 14)             end = "новый твит"
-    return `Посмотреть ${nr} ${end}`
-  }
-
-  // add counter for new tweets
-  function updateNewTweetDisplay() {
-    let nr = $(".gt2-hidden-tweet").length
-    let text = nr == 1 ? getLocStr("showNewSingle") : getLocStr("showNewMulti").replace("$", nr)
-
-    // exception for russian
-    if (getLang() == "ru") {
-      text = getRusShowNew(nr)
-    }
-
-    if (nr) {
-      // add button
-      if ($(".gt2-show-hidden-tweets").length == 0) {
-        if (window.location.href.split("/")[3].startsWith("home")) {
-          $("div[data-testid=primaryColumn] > div > div:nth-child(3)").addClass("gt2-show-hidden-tweets")
-        } else {
-          $("div[data-testid='primaryColumn'] section > div > div > div > div:nth-child(1)").append(`
-            <div class="gt2-show-hidden-tweets"></div>
-          `)
-        }
-      }
-      $(".gt2-show-hidden-tweets").html(text)
-      let t = $("title").text()
-      $("title").text(`[${nr}] ${t.startsWith("(") ? t.split(") ")[1] : t.startsWith("[") ? t.split("] ")[1] : t}`)
-    } else {
-      $(".gt2-show-hidden-tweets").empty().removeClass("gt2-show-hidden-tweets")
-      resetTitle()
-    }
-  }
-
-
-  // show new tweets
-  $("body").on("click", ".gt2-show-hidden-tweets", () => {
-    let topTweet = $("div[data-testid=tweet]").eq(0).find("> div:nth-child(2) > div:nth-child(1) > div > div > div:nth-child(1) > a").attr("href")
-    GM_setValue("topTweet", topTweet)
-    $(".gt2-hidden-tweet").removeClass("gt2-hidden-tweet")
-    $(".gt2-hidden-tweet-part").removeClass("gt2-hidden-tweet-part")
-    console.log(`topTweet: ${topTweet}`)
-    updateNewTweetDisplay()
-  })
-
-
-  // change title to display X new tweets
-  function resetTitle() {
-    let t = $("title").text()
-    let notifications = ".gt2-nav-left a[href='/notifications'] > div > div:nth-child(1) > div:nth-child(2)"
-    let messages      = ".gt2-nav-left a[href='/messages'] > div > div:nth-child(1) > div:nth-child(2)"
-    let nr = 0
-    if ($(notifications).length) nr += parseInt($(notifications).text())
-    if ($(messages).length)      nr += parseInt($(messages).text())
-    $("title").text(`${nr > 0 ? `(${nr}) ` : ""}${t.startsWith("[") ? t.split("] ")[1] : t}`)
-  }
-
-
-  // observe and hide auto refreshed tweets
-  function hideTweetsOnAutoRefresh() {
-    let obsTL = new MutationObserver(mutations => {
-      mutations.forEach(m => {
-        if (m.addedNodes.length == 1) {
-          let $t = $(m.addedNodes[0])
-          if ($t.find("div > div > div > div > article div[data-testid=tweet]").length && $t.nextAll().find(`a[href='${GM_getValue("topTweet")}']`).length) {
-            if ($t.find("div[data-testid=tweet] > div:nth-child(1) > div:nth-child(2)").length && (!$("> div > div > div > a[href^='/i/status/']").length || $t.next().find("> div > div > div > a[href^='/i/status/']").length)) {
-              $t.addClass("gt2-hidden-tweet-part")
-            } else {
-              console.log($t);
-              $t.addClass("gt2-hidden-tweet")
-              updateNewTweetDisplay()
-            }
-          } else if ($t.find("> div > div > div > a[href^='/i/status/']").length) {
-            console.log($t);
-            $t.addClass("gt2-hidden-tweet-part")
-          }
-        }
-      })
-    })
-    let tlSel = `div[data-testid=primaryColumn] > div > div:nth-child(4) section > div > div > div,
-                 div[data-testid=primaryColumn] > div > div:nth-child(2) section > div > div > div`
-    waitForKeyElements(tlSel, () => {
-      // memorize last tweet
-      let topTweet = $(tlSel).find("> div:nth-child(1) div[data-testid=tweet] > div:nth-child(2) > div:nth-child(1) > div > div > div:nth-child(1) > a").attr("href")
-      GM_setValue("topTweet", topTweet)
-      console.log(`topTweet: ${topTweet}`)
-      obsTL.observe($(tlSel)[0], {
-        childList: true,
-        subtree: true
-      })
-    })
-  }
-
-
-  // keep the site from removing tweets (not working)
-  function keepTweetsInTL() {
-    let o = Element.prototype.removeChild
-    Element.prototype.removeChild = function(child) {
-      // check if element is a tweet
-      if ($(child).not("[class]") && $(child).find("> div > div > div > div > article[data-testid=tweet]").length) {
-        console.log($(child)[0])
-        return child
-      } else {
-        return o.apply(this, arguments)
-      }
-    }
-  }
+    $(event.target).parent().find(".gt2-translated-tweet, .gt2-translated-tweet-info").addClass("gt2-hidden")
+    $(event.target).prevAll(".gt2-translate-tweet, [role=button]").removeClass("gt2-hidden")
+  }, true)
 
 
 
@@ -1723,36 +1730,48 @@
   $("body").on("click", ".gt2-toggle-navbar-dropdown", () => {
     console.log("navbar toggled");
     let i = getInfo()
-    $("header nav > div[data-testid=AppTabBar_More_Menu]").click()
+    $("header nav > [data-testid=AppTabBar_More_Menu]").click()
     let more = "div[role=menu][style^='max-height: calc'].r-ipm5af > div > div > div"
 
-    waitForKeyElements(`${more} `, () => {
+    waitForKeyElements(`${more} `, e => {
       if ($(more).find("a[href='/explore']").length) return
-      let $hr = $(more).find("> div:empty") // seperator line
-      $hr.clone().prependTo(more)
+
+      // separator line
+      let separatorHtml = e[0].querySelector("[role=separator]").parentElement.outerHTML
+      e[0].insertAdjacentHTML("afterbegin", separatorHtml)
       // items from left menu to attach
       let toAttach = [
         {
-          sel:  `a[href='/explore']`,
-          name: "Explore"
-        }, {
-          sel:  `a[href='/i/bookmarks']`,
-          name: "Bookmarks"
-        }, {
-          sel:  `a[href='/${i.screenName}/lists']`,
-          name: "Lists"
-        }, {
           sel:  `a[href='/${i.screenName}']`,
           name: "Profile"
+        }, {
+          sel:  `a[href$='/lists']`,
+          name: "Lists"
+        }, {
+          sel:  `a[href$='/bookmarks']`,
+          name: "Bookmarks"
+        }, {
+          sel:  `a[href$='/communities']`,
+          name: "Communities"
+        }, {
+          sel:  `a[href='/explore']`,
+          name: "Explore"
         }
       ]
-      for (let e of toAttach) {
+      for (let e of toAttach.reverse()) {
+        if (!$("header nav").find(e.sel).length) continue
         let $tmp = $("header nav").find(e.sel).clone()
         $tmp.children().append(`<span>${getLocStr(`nav${e.name}`)}</span>`)
         $tmp.prependTo(more)
       }
 
-      $hr.clone().appendTo(more)
+      // expand sections
+      document.querySelectorAll(`${more} [aria-expanded=false]`)
+        .forEach(e => {
+          e.click()
+          e.nextElementSibling.insertAdjacentHTML("afterend", separatorHtml)
+        })
+
       $(`<a href="/logout" class="gt2-toggle-logout">Logout</a>`).appendTo(more)
     })
 
@@ -1779,10 +1798,14 @@
 
 
   // remove class on next click
-  $("body").on("click", ":not(.gt2-toggle-acc-switcher-dropdown), :not(div[data-testid=SideNav_AccountSwitcher_Button])", function() {
+  $("body").on("click", `:not(.gt2-toggle-acc-switcher-dropdown):not(div[data-testid=SideNav_AccountSwitcher_Button])`, function(e) {
+    if (e.target.closest(`[d^="M22.25 12c0-1.43-.88"]`))
+      return
+
     setTimeout(function () {
       if (!$("a[href='/i/flow/login']").length) {
         $("body").removeClass("gt2-acc-switcher-active")
+        document.querySelector(".gt2-style-verification")?.remove()
       }
     }, 2000)
   })
@@ -1801,6 +1824,7 @@
     let d = new Date()
     d.setDate(d.getDate() + 500)
     document.cookie = `night_mode=${nm}; expires=${d.toUTCString()}; path=/; domain=.twitter.com`
+    document.cookie = `night_mode=${nm}; expires=${d.toUTCString()}; path=/; domain=.x.com`
     window.location.reload()
   })
 
@@ -1831,7 +1855,7 @@
     // exit if tweet has no links
     if (!$tweet.find(`a[href^="http://t.co"], a[href^="https://t.co"], [data-testid="card.wrapper"]`).length) return
 
-    let id = $("body").is(".gt2-page-tweet")
+    let id = !$tweet.find(`time`).length && $("body").is(".gt2-page-tweet")
       ? getPath().split("/")[2].split("?")[0].split("#")[0]
       : $tweet.find(`time`).parent().attr("href").split("/status/")[1]
 
@@ -1839,9 +1863,8 @@
       $tweet.find(`a[href^="http://t.co"], a[href^="https://t.co"]`).each(function() {
         $(this).attr("href", res.entities.urls.find(e => e.url == $(this).attr("href").split("?")[0]).expanded_url)
       })
-      $tweet.find(`[data-testid="card.layoutSmall.media"]`).each(function() {
-        console.log(res);
-        $(this).next().wrap(`<a href="${res.entities.urls.find(e => e.url == res.cards.players.find(p => Object.values(p.images)[0].image_url.match($(this).find("img[src*=card_img]").attr("src").match(/card_img\/(\d+)/)[1])).url).expanded_url}"></a>`)
+      $tweet.find(`[data-testid="card.layoutSmall.media"] + *:not(a)`).each(function() {
+        $(this).wrap(`<a href="${res.entities.urls.find(e => e.url == res.cards.players.find(p => Object.values(p.images)[0].image_url.match($(this).prev().find("img[src*=card_img]").attr("src").match(/card_img\/(\d+)/)[1])).url).expanded_url}"></a>`)
       })
     })
   })
@@ -1914,6 +1937,51 @@
   }
 
 
+  // fix coloring on clicking the follow button
+  $("body").on("click", `[data-testid$="-follow"]`, e => $(e.target).parents(`[data-testid$="-follow"]`).attr("data-gt2-just-clicked-follow", 1))
+  $("body").on("mouseleave", `[data-testid$="-unfollow"][data-gt2-just-clicked-follow]`, e => $(e.target).parents(`[data-testid$="-unfollow"]`).removeAttr("data-gt2-just-clicked-follow"))
+
+
+  // [LPL] enlarge profile image when clicking on it
+  $("body").on("click", ".gt2-legacy-profile-nav-avatar", () => $(`div[data-testid=primaryColumn] > div > div:nth-child(2) > div > div > div:nth-child(1) > div:nth-child(2)`).find(`a[href$="/photo"] img, a[href$="/nft"] img`).first().click())
+
+
+
+  // ########################
+  // #        tweets        #
+  // ########################
+
+  waitForKeyElements(`[data-testid=tweet] [href^="/"][href*="/photo/1"] [data-testid=tweetPhoto],
+                      [data-testid=tweet] [data-testid=previewInterstitial]`, e => {
+    // showMediaWithContentWarnings
+    if (GM_getValue("opt_gt2").showMediaWithContentWarnings && GM_getValue("opt_gt2").showMediaWithContentWarningsSel < 7) {
+      let $tweet = $(e).closest("[data-testid=tweet]")
+
+      if ($(e).closest("[aria-labelledby]").find("> div > div > div > div:nth-child(2)").length) {
+        let id = $("body").is(".gt2-page-tweet")
+          ? getPath().split("/")[2].split("?")[0].split("#")[0]
+          : $tweet.find("time").parent().attr("href").split("/status/")[1]
+        requestTweetCW(id, res => {
+          let score = res.extended_entities.media.filter(e => e.hasOwnProperty("sensitive_media_warning")).map(m => {
+            return ["adult_content", "graphic_violence", "other"].reduce((p, c, i) => {
+              return p + (m.sensitive_media_warning[c] ? Math.pow(2, i) : 0)
+            }, 0)
+          }).reduce((p, c) => p | c)
+
+          console.log(`cw id: ${id}, opt: ${GM_getValue("opt_gt2").showMediaWithContentWarningsSel} score: ${score}`)
+          if ((score & GM_getValue("opt_gt2").showMediaWithContentWarningsSel) == score) {
+            $tweet.attr("data-gt2-show-media", 1)
+          }
+        })
+      }
+    }
+  })
+
+  if (GM_getValue("opt_gt2").hideTweetAnalytics) {
+    waitForKeyElements(`[data-testid=tweet] [href$="/analytics"]`, e => e[0].parentElement.classList.add("gt2-hidden"))
+  }
+
+
 
   // ########################
   // #   display settings   #
@@ -1956,7 +2024,7 @@
   new MutationObserver(mut => {
     mut.forEach(m => {
       let fs = m.target[m.attributeName]["font-size"]
-      let fsOld = m.oldValue.match(/font-size: (\d+px);/)
+      let fsOld = m.oldValue?.match(/font-size: (\d+px);/)
       if (fsOld && fs != "" && fs != fsOld[1]) {
         GM_setValue("opt_display_fontSize", fs)
         updateCSS()
@@ -1979,7 +2047,7 @@
 
 
   // hide timeline follow suggestions
-  if (GM_getValue("opt_gt2").hideFollowSuggestions && (GM_getValue("opt_gt2").hideFollowSuggestionsLocSel & 1) == 1) {
+  if (GM_getValue("opt_gt2").hideFollowSuggestions) {
     function hideTLFS($p) {
       if (!$p) return $p
       if ($p.prev().length) {
@@ -1987,18 +2055,13 @@
         if ($p.find("article").length) return
         $p.addClass("gt2-hidden")
       } else {
-        if (window.scrollY < 500) return
+        // if (window.scrollY < 500) return
         setTimeout(() => {
           $p = hideTLFS($p)
         }, 100)
       }
       return $p
     }
-
-    // small follow topic above tweets
-    // if ((GM_getValue("opt_gt2").hideFollowSuggestionsSel & 1) == 1) {
-    //   waitForKeyElements(`[data-gt2-path=home] [data-testid=primaryColumn] section article > div > div > div > div:not([data-testid=tweet]) > div > div > div`, e => $(e).addClass("gt2-hidden"))
-    // }
 
     // big follow boxes
     waitForKeyElements(
@@ -2007,9 +2070,8 @@
       .map(e => `[data-testid=primaryColumn] section [href^="/i/${e}"]`)
       .join(", "), e => {
 
-      let $p = $(e).parent().parent().addClass("gt2-hidden")
-      if ($p.next().length) $p.next().addClass("gt2-hidden")
-      if ($p.next().next().find("div > div:empty").length) $p.next().next().addClass("gt2-hidden")
+      let $p = $(e).parents("[data-testid=cellInnerDiv]").addClass("gt2-hidden")
+      if ($p.next().find("div > div:empty").length) $p.next().addClass("gt2-hidden")
       for (let i=0; i < 6; i++) {
         $p = hideTLFS($p)
       }
@@ -2028,8 +2090,8 @@
   })
 
   // do not add dividers to tweet inline threads
-  waitForKeyElements(`[style*="position: absolute"] > div > div > a[href^="/i/status/"],
-                      [style*="position: absolute"] > div > div > article`, e => $(e).parents(`[style*="position: absolute"]`).children().attr("data-gt2-divider-add-ignore", ""))
+  waitForKeyElements(`[data-testid=cellInnerDiv] article,
+                      [data-testid=cellInnerDiv] a[href^="/i/status/"]`, e => $(e).parents(`[data-testid=cellInnerDiv]`).children().attr("data-gt2-divider-add-ignore", ""))
 
   // color notifications bell
   waitForKeyElements(`path[d^="M23.61.15c-.375"]`, e => $(e).parents("[role=button]").attr("data-gt2-bell-full-color", ""))
@@ -2162,7 +2224,7 @@
     } else {
       // add gt2-options to body for the css to take effect
       for (let [key, val] of Object.entries(GM_getValue("opt_gt2"))) {
-        if (val) $("body").addClass(`gt2-opt-${key.toKebab()}`)
+        if (val) $("body").addClass(`gt2-opt-${key.toKebab()}${typeof val === "number" ? `-${val}` : ""}`)
       }
 
       // remove unneeded classes
@@ -2170,7 +2232,7 @@
 
       // delete old stylesheet
       if ($(".gt2-style").length) {
-        $(".gt2-style").remove()
+        $(".gt2-style, .gt2-style-pickr").remove()
       }
 
       let opt_display_bgColor      = GM_getValue("opt_display_bgColor")
@@ -2193,6 +2255,15 @@
 
       // highContrast lightsOut
       if (opt_display_bgColor == "rgb(5, 5, 5)") opt_display_bgColor = "rgb(0, 0, 0)"
+
+      // squareAvatars
+      if (GM_getValue("opt_gt2").disableHexagonAvatars) {
+        waitForKeyElements("#hex-hw-shapeclip-clipconfig path", e => $(e).parent().html(
+          GM_getValue("opt_gt2").squareAvatars
+          ? `<rect cx="100" cy="100" ry="10" rx="10" width="200" height="200"></rect>`
+          : `<circle cx="100" cy="100" r="100" />`
+        ).attr("transform", "scale(0.005 0.005)"))
+      }
 
       // insert new stylesheet
       $("html").prepend(`
@@ -2244,12 +2315,15 @@
     if ((!GM_getValue("opt_gt2").smallSidebars && w <= 1350) ||
         ( GM_getValue("opt_gt2").smallSidebars && w <= 1230)) {
       // move dash profile to right sidebar
-      $(".gt2-dashboard-profile")
-      .prependTo("div[data-testid=sidebarColumn] > div > div:nth-child(2) > div > div > div")
-      // remove trends
-      $(".gt2-trends").remove()
+      $(".gt2-left-sidebar > *").each(function() {
+        $(this).attr("data-gt2-detached-from-left-sidebar", 1)
+        .detach().insertBefore("div[data-testid=sidebarColumn] > div > div:nth-child(2) > div > div > div > :last-child")
+      })
     } else {
-      $(".gt2-dashboard-profile").prependTo(".gt2-left-sidebar")
+      $("[data-gt2-detached-from-left-sidebar]").each(function() {
+        $(this).removeAttr("data-gt2-detached-from-left-sidebar")
+        .detach().appendTo(".gt2-left-sidebar")
+      })
     }
   })
 
@@ -2302,8 +2376,8 @@
     path = path.split("?")[0].split("#")[0]
     // [LPL] reattach buttons to original position
     if (!_isModal(path)) {
-      let $b = $("div[data-testid=primaryColumn] > div > div:nth-child(2) > div > div > div:nth-child(1) > div:nth-child(2) > div:nth-child(1)")
-      if (!$b.find("> div").length && $("body").attr("data-gt2-prev-path") != path) {
+      let $b = $("div[data-testid=primaryColumn] > div > div:nth-last-child(1) > div > div > div:nth-child(1) > div:nth-child(2) > div:nth-child(1)")
+      if (!$b.find("> div:last-child:not(:first-child)").length && $("body").attr("data-gt2-prev-path") != path) {
         $(".gt2-legacy-profile-nav-right > div").appendTo($b)
       }
     }
@@ -2315,14 +2389,15 @@
     return top.some(e => e == path.split("/")[0])
   }
   function _onSubPage(path, top, sub) {
-    return (top == null ? true : _onPage(path, top)) && path.includes("/") && sub.some(e => e == path.split("/")[1])
+    return (top == null ? true : _onPage(path, top)) && path.includes("/") && sub.some(e => e == (e.includes("/") ? path.split("/").slice(1).join("/") : path.split("/")[1]))
   }
   function _isModal(path) {
-    return _onSubPage(path, "i", ["display", "keyboard_shortcuts", "flow"])
+    return _onSubPage(path, "i", ["display", "keyboard_shortcuts", "flow", "lists/add_member", "report"])
         || _onSubPage(path, "settings", ["trends", "profile"])
         || _onSubPage(path, "compose", ["tweet"])
         || _onSubPage(path, "account", ["add", "switch"])
         || _onPage(path, "search-advanced")
+        || _onPage(path, "intent")
         || path.match(/\/(photo|video)\/\d\/?$/)
   }
 
@@ -2435,28 +2510,30 @@
 
 
     // tweet
-    if (onSubPage(null, ["status"])) {
+    if (onSubPage(null, ["status"]) || path().startsWith("i/web/status/")) {
       $("body").addClass("gt2-page-tweet")
-      // scroll up on load
-      waitForKeyElements("[data-testid=tweet] [href$=source-labels]", () =>  window.scroll(0, window.pageYOffset - 75))
+
+      // add source
+      let m = location.pathname.match(/\/status\/(\d+)/)
+      if (m) {
+        requestTweet(m[1], res => {
+          waitForKeyElements(`[data-testid=tweet][tabindex="-1"] [href*="${m[1]}"] time`, e => {
+            // scroll up on load
+            window.scroll(0, window.pageYOffset - 75)
+            if (GM_getValue("opt_gt2").hideTweetAnalytics) {
+              e[0].parentElement.parentElement.querySelectorAll(":scope > span").forEach(e => e.classList.add("gt2-hidden"))
+            }
+
+
+            if (!res.source)
+              return
+            e[0].parentElement.insertAdjacentHTML("afterend", `<span class="gt2-tweet-source">${res.source}</span>`)
+          })
+        })
+      }
     } else if (!isModal) {
       $("body").removeClass("gt2-page-tweet")
     }
-
-
-    // notifications
-    // if (onPage("notifications")) {
-    //   $("body").on("auxclick", `[data-testid=primaryColumn] section > div > div > div:not(.gt2-handled)`, function(e) {
-    //     e.preventDefault()
-    //     e.stopImmediatePropagation()
-    //     console.log(this);
-    //   })
-    //   $("body").on("mouseover", `[data-testid=primaryColumn] section > div > div > div`, function(e) {
-    //     console.log("a");
-    //     $(e).addClass("gt2-handled")
-    //     $(e).off("mousedown")
-    //   })
-    // }
 
 
     // sidebar
@@ -2471,10 +2548,11 @@
 
 
     // assume profile page
-    if (!isModal) {
-      if (!(onPage("", "explore", "home", "hashtag", "i", "messages", "notifications", "places", "search", "settings")
-          || onSubPage(null, ["followers", "followers_you_follow", "following", "lists", "moments", "status", "topics"]))) {
-        $("body").addClass("gt2-page-profile").removeClass("gt2-profile-not-found")
+    if (!isModal || onSubPage("intent", ["user", "follow"])) {
+      if (!(onPage("", "explore", "home", "hashtag", "i", "messages", "notifications", "places", "search", "settings", "404")
+            || onSubPage(null, ["communities", "followers", "followers_you_follow", "following", "lists", "moments", "status", "topics"]))
+          || onSubPage("intent", ["user", "follow"])) {
+        $("body").addClass("gt2-page-profile").removeClass("gt2-profile-not-found gt2-page-profile-youre-blocked")
         $("[class^=gt2-blocked-profile-]").remove()
         $(".gt2-tco-expanded").removeClass("gt2-tco-expanded")
         if (GM_getValue("opt_gt2").legacyProfile) {
@@ -2483,6 +2561,14 @@
           }
           rebuildLegacyProfile()
         }
+
+        // redirect to /media on profiles (without /intent)
+        if (GM_getValue("opt_gt2").profileMediaRedirect && path().split("/").length == 1 && (!document.body.dataset.hasOwnProperty("gt2PrevPath") || document.body.dataset.gt2PrevPath.split("/")[0] != path().split("/")[0])) {
+          waitForKeyElements(`[href$="/media"][aria-selected=false]`, e => e[0].click())
+          console.log("redirecting to /media")
+        }
+
+        // move left media
         if (GM_getValue("opt_gt2").leftMedia
           && ((!GM_getValue("opt_gt2").smallSidebars && window.innerWidth > 1350)
             || (GM_getValue("opt_gt2").smallSidebars && window.innerWidth > 1230))) {
@@ -2494,8 +2580,8 @@
             $mediaContainer.detach().addClass("gt2-profile-media")
             .appendTo(".gt2-left-sidebar")
           })
-
         }
+
       } else {
         $("body").removeClass("gt2-page-profile")
         $(`.gt2-legacy-profile-banner,
@@ -2509,22 +2595,19 @@
     addToSidebar(sidebarContent)
 
 
-    // blocked profile page
+    // own account is blocked by profile page
     waitForKeyElements(`div[data-testid=placementTracking] div[data-testid$="-unblock"],
                         [data-testid=emptyState] [href="https://support.twitter.com/articles/20172060"]`, displayBlockedProfileData)
 
 
-    // disableAutoRefresh
-    if (GM_getValue("opt_gt2").disableAutoRefresh &&
-        (path().split("/")[0] == "home" || path().match(/^[^\/]+\/lists/)) ) {
-      hideTweetsOnAutoRefresh()
+    // home page
+    if (path().split("/")[0] == "home") {
+      if (GM_getValue("opt_gt2").forceLatest)
+        forceLatest()
+    } else {
+      document.body.removeAttribute("data-switched-to-latest")
     }
 
-
-    // force latest
-    if (GM_getValue("opt_gt2").forceLatest && path().split("/")[0] == "home") {
-      forceLatest()
-    }
 
     if (!isModal) $("body").attr("data-gt2-prev-path", path())
   }
@@ -2539,7 +2622,7 @@
 
   const origPush = exportFunc(pageHistory.pushState, pageWindow)
   pageHistory.pushState = exportFunc(function () {
-    let path = arguments[2].slice(1)
+    let path = arguments.length > 2 ? arguments[2].slice(1) : "???"
     beforeUrlChange(path)
     origPush.apply(this, arguments)
     urlChange("push", path)
@@ -2547,7 +2630,7 @@
 
   const origRepl = exportFunc(pageHistory.replaceState, pageWindow)
   pageHistory.replaceState = exportFunc(function () {
-    let path = arguments[2].slice(1)
+    let path = arguments.length > 2 ? arguments[2].slice(1) : "???"
     beforeUrlChange(path)
     origRepl.apply(this, arguments)
     urlChange("replace", path)
@@ -2557,5 +2640,14 @@
     beforeUrlChange(getPath())
     urlChange("pop", getPath())
   })
+
+
+  // remove "t" search parameter (probably used for tracking?)
+  // https://twitter.com/Outrojules/status/1543220843995619328?s=20&t=fCFEatQ_iAtlyiHQCWCxoQ
+  let _selectNodeContents = Range.prototype.selectNodeContents
+  Range.prototype.selectNodeContents = function() {
+    arguments[0].textContent = arguments[0].textContent.replace(/&t=.*$/, "")
+    _selectNodeContents.apply(this, arguments)
+  }
 
 })(jQuery, waitForKeyElements)
